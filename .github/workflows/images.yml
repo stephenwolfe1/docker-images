@@ -1,13 +1,14 @@
 # Builds the images whose folders changed, as scripts/images.py decides from
 # git: on a pull request, everything the PR changes (and every image when the
-# build tooling itself changes); on main, everything since the previous push.
-# Pull requests lint and build for every platform without pushing; main pushes
-# to every repository in each image.yaml.
+# build tooling itself changes); on develop, everything since the previous
+# push. Pull requests lint and build for every platform without pushing;
+# develop pushes to every repository in each image.yaml.
 #
-# Setup:
-#   Variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (a Docker Hub access
-#   token with read/write) for images that push to docker.io. GHCR uses
-#   GITHUB_TOKEN. Make each new GHCR package public once, in its settings.
+# Setup: pushing runs in the "publish" environment, which only develop can
+# use. It holds variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (a
+# Docker Hub access token with read/write) for images that push to docker.io.
+# GHCR uses GITHUB_TOKEN. Make each new GHCR package public once, in its
+# settings. Pull requests never get the environment or its secrets.
 #
 # The required check is "images", which passes when every build did.
 name: images
@@ -15,7 +16,7 @@ name: images
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [develop]
   workflow_dispatch:
     inputs:
       images:
@@ -35,7 +36,7 @@ permissions:
 
 concurrency:
   group: images-${{ github.ref }}
-  # Supersede a pull request's older runs; let pushes to main finish in order.
+  # Supersede a pull request's older runs; let pushes to develop finish in order.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -84,6 +85,12 @@ jobs:
     if: needs.detect.outputs.images != '[]'
     name: build (${{ matrix.image }})
     runs-on: ubuntu-latest
+    # Only a push uses the publish environment (and so its secrets); a pull
+    # request builds without one. Its branch rule stops a manual run from
+    # another branch pushing.
+    environment:
+      name: ${{ needs.detect.outputs.push == 'true' && 'publish' || '' }}
+      deployment: false # use its secrets without recording a deployment per push
     permissions:
       contents: read
       packages: write

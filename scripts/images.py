@@ -14,7 +14,7 @@ Images are picked by name, with --all, or with --changed (the default): the
 folders with changes between --base and --head in git.
 
   scripts/images.py list
-  scripts/images.py select --changed --base origin/main
+  scripts/images.py select --changed --base origin/develop
   scripts/images.py tags actions-runner
   scripts/images.py build actions-runner --load
   scripts/images.py build --changed --base "$BEFORE" --push --cache registry
@@ -256,13 +256,27 @@ def is_commit(ref: str) -> bool:
                           capture_output=True).returncode == 0
 
 
+def default_branch() -> str:
+    """origin's default branch (origin/develop, origin/main, …), or "" if
+    there's no remote."""
+    head = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", check=False)
+    if head:
+        return head.removeprefix("refs/remotes/")
+    for name in ("origin/develop", "origin/main", "origin/master"):
+        if is_commit(name):
+            return name
+    return ""
+
+
 def resolve_base(base: str | None) -> str | None:
     """The commit to diff against, or None when there isn't a usable one (then
     every image counts as changed)."""
     if base is None:
-        # Local default: what this branch changed relative to main.
-        if is_commit("origin/main"):
-            mb = git("merge-base", "HEAD", "origin/main", check=False)
+        # Local default: what this branch changed relative to the remote's
+        # default branch.
+        upstream = default_branch()
+        if upstream:
+            mb = git("merge-base", "HEAD", upstream, check=False)
             if mb:
                 return mb
         return "HEAD~1" if is_commit("HEAD~1") else None
@@ -481,7 +495,7 @@ def main() -> int:
         sp.add_argument("images", nargs="*", help="image folders under images/ (default: the changed ones)")
         sp.add_argument("--all", action="store_true", help="every image")
         sp.add_argument("--changed", action="store_true", help="images changed between --base and --head (the default)")
-        sp.add_argument("--base", help="commit to compare with (default: merge-base with origin/main, else HEAD~1)")
+        sp.add_argument("--base", help="commit to compare with (default: merge-base with origin's default branch, else HEAD~1)")
         sp.add_argument("--head", default="HEAD", help="commit to compare (default: HEAD)")
         sp.add_argument("--tooling-all", action="store_true",
                         help="treat every image as changed when the build tooling changed")

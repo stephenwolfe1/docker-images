@@ -3,14 +3,15 @@
 Container images I build and publish, one folder each under `images/`. Each
 folder has a `Dockerfile` and an `image.yaml` that says what the image is
 called, where it's pushed, how it's tagged and which platforms it's built for.
-CI builds whichever images changed and pushes them from `main`.
+CI builds whichever images changed and pushes them from `develop`.
 
 | Folder | Image | What it is |
 |---|---|---|
 | [`actions-runner`](images/actions-runner) | `arc-runner` | Actions Runner Controller runner with `gh`, `jq`, `uv`, a prefetched CPython and [review-bot](https://github.com/stephenwolfe1/review-bot) |
 
-Images are pushed to `ghcr.io/stephenwolfe1/<image>` and
-`docker.io/stephenwolfe/<image>`.
+Images are pushed to `ghcr.io/stephenwolfe1/<image>`.
+`docker.io/stephenwolfe/<image>` is listed in `images/defaults.yaml` but
+commented out for now.
 
 ## Layout
 
@@ -107,7 +108,7 @@ make push IMAGES=actions-runner    # all platforms, every repository
 ```
 
 By default `make` acts on the folders changed since the merge-base with
-`origin/main` (or the previous commit). `IMAGES="a b"` picks images by folder
+origin's default branch (or the previous commit). `IMAGES="a b"` picks images by folder
 name, `ALL=1` picks every one, and `BASE=<ref>` changes the comparison.
 `DRY_RUN=1` prints the `docker buildx` commands without running them.
 
@@ -118,39 +119,53 @@ gets pushed.
 ## CI
 
 [`images.yml`](.github/workflows/images.yml) runs on pull requests, on pushes
-to `main` and by hand.
+to `develop` and by hand.
 
 - **Pull requests** lint and build every changed image for all its
-  platforms, without pushing. A change to `images/defaults.yaml` or to the
-  build tooling (`scripts/images.py`, the Makefile, the workflow) builds every
-  image.
-- **`main`** builds and pushes the images changed since the previous push,
+  platforms, without pushing and without access to any secrets. A change to
+  `images/defaults.yaml` or to the build tooling (`scripts/images.py`, the
+  Makefile, the workflow) builds every image.
+- **`develop`** builds and pushes the images changed since the previous push,
   with provenance and an SBOM. Only a change to `images/defaults.yaml`
   rebuilds everything.
 - **Run workflow** builds the images you name, or all of them, and pushes
-  unless you untick it.
+  unless you untick it. Pushing only works from `develop`.
+
+Pushes run in the `publish` environment, which only `develop` may use and
+which holds the Docker Hub credentials. GHCR uses the workflow's
+`GITHUB_TOKEN`.
 
 arm64 is built under QEMU on the amd64 runner. Builds reuse layers from a
 `buildcache` tag in each image's first repository, which pushes update.
 
-The required check is `images`, which passes when every selected image
-built.
+## Security
+
+- **Secrets:** a gitleaks pre-commit hook (`.githooks/pre-commit`), gitleaks
+  in CI ([`security.yml`](.github/workflows/security.yml): each pull
+  request's commits, and the full history on `develop` and weekly), and
+  GitHub's secret scanning with push protection.
+- **Code:** CodeQL default setup analyses `scripts/images.py` and the
+  workflows.
+- **Dependencies:** Dependabot alerts and security updates, plus the weekly
+  version updates in [`dependabot.yml`](.github/dependabot.yml).
+
+The required checks on `develop` are `images` (every selected image built)
+and `gitleaks`, plus no new high or critical CodeQL alerts.
 
 ## Setup
 
-Once, after creating the repository:
+Once per clone:
 
 ```
-gh variable set DOCKERHUB_USERNAME --body stephenwolfe
-gh secret set DOCKERHUB_TOKEN    # a Docker Hub access token with read/write
+brew install gitleaks
+git config core.hooksPath .githooks
 ```
 
-- **GHCR visibility.** A package GitHub creates on the first push is private.
-  Make it public under the package's settings (Package settings → Change
-  visibility) so clusters can pull without credentials.
-- **Branch protection.** Require the `images` check on `main`.
-- **Secret scanning on commit.** `git config core.hooksPath .githooks` turns
-  on a gitleaks pre-commit hook (`brew install gitleaks`).
+The repository settings (merge rules, the `publish` environment, security
+features, Actions permissions and the `develop` ruleset) are set with `gh`.
+After the first push, make each new GHCR package public under its settings
+(Package settings → Change visibility), so clusters can pull without
+credentials.
 
 ## License
 
