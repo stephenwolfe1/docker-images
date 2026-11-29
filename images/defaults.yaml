@@ -9,8 +9,7 @@ platforms:
 # {name} is the image's name.
 repositories:
   - ghcr.io/stephenwolfe1/{name}
-  # Off until the publish environment has DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
-  # - docker.io/stephenwolfe/{name}
+  - docker.io/stephenwolfe/{name}
 
 # latest and a sortable, unique build tag on every push. {version}, {minor}
 # and {major} are added only when image.yaml sets a version; a {version} tag
