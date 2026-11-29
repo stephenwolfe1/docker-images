@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Blocks commits that add secrets (API keys, tokens, private keys) using gitleaks.
+# It scans only what's staged, so it's fast.
+#
+# Setup, once per clone:
+#   brew install gitleaks
+#   git config core.hooksPath .githooks
+#
+# Skip once:    SKIP_GITLEAKS=1 git commit ...   (or git commit --no-verify)
+# False alarm:  add the fingerprint gitleaks prints to .gitleaksignore
+set -uo pipefail
+
+if [ "${SKIP_GITLEAKS:-}" = 1 ]; then
+  exit 0
+fi
+
+# GUI git clients often run hooks without Homebrew on PATH.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not installed, skipping the secret scan (brew install gitleaks)" >&2
+  exit 0
+fi
+
+# gitleaks 8.19+ has `git --pre-commit`; older releases use `protect`.
+if gitleaks git --help >/dev/null 2>&1; then
+  scan=(gitleaks git --pre-commit --staged --redact --no-banner --verbose)
+else
+  scan=(gitleaks protect --staged --redact --no-banner --verbose)
+fi
+
+if ! "${scan[@]}"; then
+  cat >&2 <<'MSG'
+
+pre-commit: gitleaks found what looks like a secret in the staged changes (shown above, redacted).
+  - Real secret: remove it, rotate it if it was ever pushed, then commit again.
+  - False alarm: add its Fingerprint line to .gitleaksignore and commit again.
+  - Bypass once: SKIP_GITLEAKS=1 git commit ...
+MSG
+  exit 1
+fi

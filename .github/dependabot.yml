@@ -1,0 +1,29 @@
+# Keeps the images' base images and the workflow's actions current. Each
+# ecosystem opens one grouped PR a week; the images workflow builds it, and
+# merging pushes the rebuilt images.
+#
+# Dependabot updates FROM lines with literal tags only: it can't follow an
+# ARG (FROM image:${VERSION}), so keep base image tags literal. Versions
+# downloaded inside a RUN (like gh in actions-runner) are updated by hand.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /images/* # every image folder, including ones added later
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

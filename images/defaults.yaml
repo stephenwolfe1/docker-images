@@ -1,0 +1,24 @@
+# Defaults for every images/<dir>/image.yaml. An image.yaml field replaces the
+# one here entirely (lists aren't merged). Changing this file rebuilds every
+# image. Fields are described in the README.
+
+platforms:
+  - linux/amd64
+  - linux/arm64
+
+# {name} is the image's name.
+repositories:
+  - ghcr.io/stephenwolfe1/{name}
+  # - docker.io/stephenwolfe/{name}
+
+# latest and a sortable, unique build tag on every push. {version}, {minor}
+# and {major} are added only when image.yaml sets a version; a {version} tag
+# is pushed once and never overwritten, so bump version to publish a new one.
+tags:
+  - latest
+  - "{date}-{sha}"
+  - "{version}"
+  - "{minor}"
+  - "{major}"
+# d
+# d

@@ -1,0 +1,7 @@
+# hadolint settings for every image (make lint, and CI).
+failure-threshold: warning
+ignored:
+  # Pinning apt package versions: Ubuntu removes old versions from its mirrors
+  # when it ships a fix, so pins break builds without making them reproducible.
+  # Base image tags are pinned instead, and Dependabot moves them.
+  - DL3008

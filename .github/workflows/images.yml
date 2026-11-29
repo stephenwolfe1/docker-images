@@ -1,0 +1,136 @@
+# Builds the images whose folders changed, as scripts/images.py decides from
+# git: on a pull request, everything the PR changes (and every image when the
+# build tooling itself changes); on main, everything since the previous push.
+# Pull requests lint and build for every platform without pushing; main pushes
+# to every repository in each image.yaml.
+#
+# Setup:
+#   Variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (a Docker Hub access
+#   token with read/write) for images that push to docker.io. GHCR uses
+#   GITHUB_TOKEN. Make each new GHCR package public once, in its settings.
+#
+# The required check is "images", which passes when every build did.
+name: images
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      images:
+        description: Image folders to build, space-separated (empty means changed since the previous commit)
+        default: ""
+      all:
+        description: Build every image
+        type: boolean
+        default: false
+      push:
+        description: Push the result
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  # Supersede a pull request's older runs; let pushes to main finish in order.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.detect.outputs.images }}
+      push: ${{ steps.detect.outputs.push }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the diff needs the commits since the base
+      - uses: astral-sh/setup-uv@v10
+      - name: Validate every image.yaml
+        run: uv run --quiet scripts/images.py validate
+      - name: Pick the images
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          INPUT_IMAGES: ${{ inputs.images }}
+          INPUT_ALL: ${{ inputs.all }}
+          INPUT_PUSH: ${{ inputs.push }}
+        run: |
+          push=false
+          case "$EVENT" in
+            pull_request) args=(--changed --base "$PR_BASE" --tooling-all) ;;
+            push) args=(--changed --base "$BEFORE"); push=true ;;
+            workflow_dispatch)
+              push="$INPUT_PUSH"
+              if [ "$INPUT_ALL" = true ]; then args=(--all)
+              elif [ -n "$INPUT_IMAGES" ]; then read -ra args <<<"$INPUT_IMAGES"
+              else args=(--changed --base HEAD~1); fi ;;
+          esac
+          images=$(uv run --quiet scripts/images.py select --json "${args[@]}")
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "push=$push" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Images"
+            echo "Selected: \`$images\`, push: $push"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: detect
+    if: needs.detect.outputs.images != '[]'
+    name: build (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.detect.outputs.images) }}
+    env:
+      IMAGE: ${{ matrix.image }}
+      PUSH: ${{ needs.detect.outputs.push }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Lint
+        run: uv run --quiet scripts/images.py lint "$IMAGE"
+      # QEMU emulates the platforms the runner isn't (arm64 on ubuntu-latest).
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to Docker Hub
+        if: env.PUSH == 'true' && vars.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build${{ needs.detect.outputs.push == 'true' && ' and push' || '' }}
+        run: |
+          args=(build "$IMAGE" --cache registry)
+          if [ "$PUSH" = true ]; then args+=(--push); fi
+          uv run --quiet scripts/images.py "${args[@]}"
+
+  # One stable name for the branch ruleset to require, whichever images ran.
+  images:
+    if: always()
+    needs: [detect, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results
+        env:
+          DETECT: ${{ needs.detect.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "detect: $DETECT, build: $BUILD"
+          [ "$DETECT" = success ] && { [ "$BUILD" = success ] || [ "$BUILD" = skipped ]; }

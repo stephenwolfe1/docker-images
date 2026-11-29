@@ -1,0 +1,7 @@
+# Custom Actions Runner Controller runner: see the Dockerfile for what's in it.
+name: arc-runner
+description: ARC runner with gh, jq, uv, a prefetched CPython and review-bot
+
+# No version yet: pushes get latest and {date}-{sha}. Set one (e.g. 1.0.0) to
+# also publish 1.0.0, 1.0 and 1.
+# version: 1.0.0
