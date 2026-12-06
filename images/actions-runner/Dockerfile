@@ -23,7 +23,7 @@
 
 # uv ships its own distroless image; copying the binaries out beats curl|sh and
 # keeps the version honest.
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 # Same idea for review-bot: a distroless image holding just /review-bot.
 FROM ghcr.io/stephenwolfe1/review-bot:0.2.1 AS review-bot
