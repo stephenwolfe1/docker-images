@@ -1,0 +1,5 @@
+# Built from upstream source to add arm64: see the Dockerfile.
+description: Prometheus exporter for UniFi Protect and UNAS, built for amd64 and arm64
+
+# The upstream release. Keep in step with the Dockerfile.
+version: 0.3.4
