@@ -5,7 +5,7 @@
 # Images are picked by IMAGES="a b", ALL=1, or by default the folders changed
 # since BASE (the merge-base with origin/main, else the previous commit).
 #
-#   make list                         every image and where it's pushed
+#   make list                         every image (or IMAGES) and where it's pushed
 #   make changed                      what build/push would act on
 #   make tags IMAGES=actions-runner   the refs it would push
 #   make build IMAGES=actions-runner  build for this machine and load into Docker
@@ -29,6 +29,8 @@ PLATFORM ?=
 DRY_RUN  ?=
 
 SELECT := $(if $(filter 1 true yes,$(ALL)),--all,$(if $(strip $(IMAGES)),$(IMAGES),--changed $(if $(BASE),--base $(BASE)) $(if $(HEAD_REF),--head $(HEAD_REF))))
+# list and validate cover every image unless IMAGES names some.
+NAMED := $(if $(filter 1 true yes,$(ALL)),,$(IMAGES))
 BUILD_FLAGS := $(if $(PLATFORM),--platform $(PLATFORM)) $(if $(filter 1 true yes,$(DRY_RUN)),--dry-run)
 
 .PHONY: help list changed validate tags lint build push
@@ -36,14 +38,14 @@ BUILD_FLAGS := $(if $(PLATFORM),--platform $(PLATFORM)) $(if $(filter 1 true yes
 help: ## show the targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
-list: ## every image, its platforms and the repositories it's pushed to
-	@$(IMAGES_PY) list
+list: ## every image (or IMAGES), its platforms and the repositories it's pushed to
+	@$(IMAGES_PY) list $(NAMED)
 
 changed: ## the images build/push would act on
 	@$(IMAGES_PY) select $(SELECT)
 
-validate: ## check every image.yaml
-	@$(IMAGES_PY) validate
+validate: ## check every image.yaml (or those of IMAGES)
+	@$(IMAGES_PY) validate $(NAMED)
 
 tags: ## the refs the selected images would be pushed as
 	@$(IMAGES_PY) tags $(SELECT)

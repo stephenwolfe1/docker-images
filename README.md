@@ -8,6 +8,7 @@ CI builds whichever images changed and pushes them from `develop`.
 | Folder | Image | What it is |
 |---|---|---|
 | [`actions-runner`](images/actions-runner) | `arc-runner` | Actions Runner Controller runner with `gh`, `jq`, `uv`, a prefetched CPython and [review-bot](https://github.com/stephenwolfe1/review-bot) |
+| [`unas-protect-exporter`](images/unas-protect-exporter) | `unas-protect-exporter` | Prometheus exporter for UniFi Protect, built from [upstream](https://github.com/sharkops-io/unas-protect-exporter) to add arm64 |
 
 Images are pushed to `ghcr.io/stephenwolfe1/<image>`.
 `docker.io/stephenwolfe/<image>` is listed in `images/defaults.yaml` but

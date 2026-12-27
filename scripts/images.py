@@ -321,7 +321,7 @@ def select(args: argparse.Namespace) -> list[Image]:
 
 
 def cmd_list(args: argparse.Namespace) -> None:
-    imgs = all_images()
+    imgs = [load(d) for d in args.images] if args.images else all_images()
     if args.json:
         print(json.dumps([{"dir": i.dir, "name": i.name, "platforms": i.platforms,
                            "repositories": repositories(i), "push": i.push} for i in imgs]))
@@ -500,7 +500,8 @@ def main() -> int:
         sp.add_argument("--tooling-all", action="store_true",
                         help="treat every image as changed when the build tooling changed")
 
-    sp = sub.add_parser("list", help="every image, its name, platforms and repositories")
+    sp = sub.add_parser("list", help="every image (or the given ones), its name, platforms and repositories")
+    sp.add_argument("images", nargs="*", help="image folders under images/ (default: every image)")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_list)
 
